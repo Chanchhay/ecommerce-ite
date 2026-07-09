@@ -1,10 +1,19 @@
 package co.istad.ecommerce.features.auth.mapper;
 
-import co.istad.ecommerce.features.auth.dto.RegisterRequest;
+import co.istad.ecommerce.features.auth.dto.RegisterResponse;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.mapstruct.Mapper;
 
 @Mapper(componentModel = "spring")
-public interface AuthMapper {
-    UserRepresentation toUserRepresentation(RegisterRequest registerRequest);
+public abstract class AuthMapper {
+    public RegisterResponse toRegisterResponse(UserRepresentation userRepresentation){
+        return RegisterResponse.builder()
+                .id(userRepresentation.getId())
+                .username(userRepresentation.getUsername())
+                .email(userRepresentation.getEmail())
+                .firstName(userRepresentation.getFirstName())
+                .lastName(userRepresentation.getLastName())
+                .phoneNumber(userRepresentation.firstAttribute("phoneNumber"))
+                .build();
+    }
 }

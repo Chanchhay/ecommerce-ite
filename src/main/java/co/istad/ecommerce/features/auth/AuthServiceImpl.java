@@ -3,70 +3,90 @@ package co.istad.ecommerce.features.auth;
 import co.istad.ecommerce.config.props.KeycloakAdminClientProps;
 import co.istad.ecommerce.features.auth.dto.RegisterRequest;
 import co.istad.ecommerce.features.auth.dto.RegisterResponse;
+import co.istad.ecommerce.features.auth.dto.RoleEnum;
 import co.istad.ecommerce.features.auth.mapper.AuthMapper;
+import co.istad.ecommerce.features.user.UserProfile;
+import co.istad.ecommerce.features.user.UserProfileRepository;
 import jakarta.ws.rs.core.Response;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.admin.client.resource.RolesResource;
+import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.admin.client.resource.UsersResource;
 import org.keycloak.representations.idm.CredentialRepresentation;
+import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
-public class AuthServiceImpl implements AuthService {
+@RequiredArgsConstructor
+public class AuthServiceImpl implements AuthService{
     private final Keycloak keycloak;
-    private final AuthMapper authMapper;
     private final KeycloakAdminClientProps props;
+    private final AuthMapper authMapper;
+    private final UserProfileRepository userProfileRepository;
+
 
     @Override
     public RegisterResponse register(RegisterRequest registerRequest) {
-        if (!registerRequest.password().equals(registerRequest.confirmPassword())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password and Confirm password does not match");
+        //check request validation
+        if (!registerRequest.password().equals(registerRequest.confirmPassword())){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password and comfirm password not match");
         }
+        //create keycloak user
+        UsersResource usersResource = keycloak.realm(props.getTargetRealm()).users();
 
-        UserRepresentation userRepresentation = authMapper.toUserRepresentation(registerRequest);
+        UserRepresentation userRepresentation = new UserRepresentation();
+        userRepresentation.setUsername(registerRequest.username());
+        userRepresentation.setEmail(registerRequest.email());
+        userRepresentation.setFirstName(registerRequest.firstName());
+        userRepresentation.setLastName(registerRequest.lastName());
+        Map<String, List<String>> phone = Map.of("phoneNumber", List.of(registerRequest.phoneNumber()));
+        userRepresentation.setAttributes(phone);
 
-        //set custom attributes
-        Map<String, List<String>> attributes = new HashMap<>();
-        attributes.put("phoneNumber", List.of(registerRequest.phoneNumber()));
-
-        userRepresentation.setAttributes(attributes);
+        //set Credential
+        CredentialRepresentation credential = new CredentialRepresentation();
+        credential.setType(CredentialRepresentation.PASSWORD);
+        credential.setValue(registerRequest.password());
+        userRepresentation.setCredentials(List.of(credential));
         userRepresentation.setEnabled(true);
         userRepresentation.setEmailVerified(false);
 
-        //set password (credential)
-        CredentialRepresentation credentialRepresentation = new CredentialRepresentation();
-        credentialRepresentation.setType("password");
-        credentialRepresentation.setValue(registerRequest.password());
-        userRepresentation.setCredentials(List.of(credentialRepresentation));
-
-        UsersResource usersResource = keycloak.realm(props.getTargetRealm()).users();
-
-        try (Response response = usersResource.create(userRepresentation)) {
-
-            log.info("Response status code: {}", response.getStatus());
+        try(Response response = usersResource.create(userRepresentation)){
+            log.info("response status: {}", response.getStatus());
             if (response.getStatus() == HttpStatus.CREATED.value()){
-                UserRepresentation createdUser = usersResource.search(userRepresentation.getUsername()).getFirst();
-                return RegisterResponse.builder()
-                        .id(createdUser.getId())
-                        .username(createdUser.getUsername())
-                        .email(createdUser.getEmail())
-                        .firstName(createdUser.getFirstName())
-                        .lastName(createdUser.getLastName())
-                        .phoneNumber(createdUser.getAttributes().get("phoneNumber").getFirst())
-                        .build();
+                UserRepresentation createdUser =keycloak.realm(props.getTargetRealm())
+                        .users().search(userRepresentation.getUsername()).getFirst();
+
+                log.info("created user: {}", createdUser.getId());
+
+                UserResource userResource = keycloak.realm(props.getTargetRealm()).users().get(createdUser.getId());
+                userResource.sendVerifyEmail();
+                RolesResource roleResource = keycloak.realm(props.getTargetRealm()).roles();
+                RoleRepresentation roleUser = roleResource.get(RoleEnum.USER.name()).toRepresentation();
+                RoleRepresentation roleCustomer = roleResource.get(RoleEnum.CUSTOMER.name()).toRepresentation();
+                log.info("role user: {}", roleUser);
+                log.info("role student: {}", roleCustomer);
+                userResource.roles().realmLevel().add(List.of(roleUser,roleCustomer));
+
+                //save to db
+                UserProfile userProfile = new UserProfile();
+                userProfile.setUserId(createdUser.getId());
+                userProfileRepository.save(userProfile);
+                return authMapper.toRegisterResponse(createdUser);
+
+            }else if(response.getStatus() == HttpStatus.CONFLICT.value()){
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "User already exists");
+            }else{
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to create user");
             }
         }
-
-        return null;
     }
 }
