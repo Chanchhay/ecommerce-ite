@@ -89,6 +89,4 @@ public class CategoryServiceImpl implements CategoryService {
         List<Category> subcategories = categoryRepo.getCategoriesByParentCategoryId(id);
         return subcategories.stream().map(categoryMapper::mapCategoryToCategoryRes).toList();
     }
-
-
 }

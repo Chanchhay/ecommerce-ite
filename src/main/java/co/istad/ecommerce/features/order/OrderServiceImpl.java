@@ -1,5 +1,6 @@
 package co.istad.ecommerce.features.order;
 
+import co.istad.ecommerce.config.security.SecurityUtils;
 import co.istad.ecommerce.features.order.dto.CreateOrderRequest;
 import co.istad.ecommerce.features.order.dto.OrderResponse;
 import co.istad.ecommerce.features.order.mapper.OrderMapper;
@@ -53,6 +54,7 @@ public class OrderServiceImpl implements OrderService {
         if (!isValidOrder) throw new ResponseStatusException(HttpStatus.NOT_FOUND ,"Product is not a valid order");
 
         order.setOrderLines(orderLines);
+        order.setCustomerId(SecurityUtils.extractUserId());
 
         return orderMapper.toResponse(orderRepository.save(order));
     }

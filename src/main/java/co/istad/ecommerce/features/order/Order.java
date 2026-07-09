@@ -19,7 +19,7 @@ public class Order {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column
+    @Column()
     private String customerId;
 
     @Column

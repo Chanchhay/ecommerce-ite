@@ -1,4 +1,9 @@
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:9999/realms/ite-ecommerce
   application:
     name: ite-3rd-ecommerce
   datasource:
@@ -23,9 +28,16 @@ logging:
   level:
     org.hibernate.SQL: debug
 server:
-  port: 9999
+  port: 9801
 
 file:
   client-path: file
   storage-location: /home/chanchhay/Pictures/ite-file-upload
   base-uri: http://localhost:${server.port}/${file.client-path}/
+keycloak:
+  admin:
+    server-url: http://localhost:9999
+    client-id: spring-boot-ecommerce-api
+    client-secret: vlkE5cKhzvDg0CTTQzGX3kPouBd16d2m
+    realm: master
+    target-realm: ite-ecommerce
